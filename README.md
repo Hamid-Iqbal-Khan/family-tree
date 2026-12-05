@@ -16,9 +16,10 @@ personal details, a visual tree canvas, and privacy-controlled export/import for
 
 ## Download the APK
 
-Every push to `main` runs **Actions → Android CI**, which builds `FamilyTree-<run>-debug.apk`
-and uploads it as the `FamilyTree-apk` artifact on the run page.
-Pushing a tag such as `v1.1.0` also attaches the APK to a GitHub Release.
+**[⬇ Latest APK — GitHub Releases](https://github.com/Hamid-Iqbal-Khan/family-tree/releases/latest)**
+
+Every push to `main` runs **Actions → Android CI**, which builds `FamilyTree-<run>-debug.apk`,
+publishes it as a GitHub Release (`v<version>-build.<run>`), and also uploads it as a run artifact.
 
 > Debug builds are signed with `app/debug.keystore`, a deliberately public debug-only key committed to
 > the repo so every CI build installs as an update over the last one. The debug app id ends in

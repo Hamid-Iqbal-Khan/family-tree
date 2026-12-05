@@ -90,12 +90,26 @@ jobs:
             gradle/wrapper/gradle-wrapper.jar
             gradle/wrapper/gradle-wrapper.properties
 
-      - name: Publish GitHub Release (version tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Read app version
+        id: version
+        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      # Every push to main (and every v* tag) publishes a downloadable GitHub Release with the APK.
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}-build.{1}', steps.version.outputs.name, github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          name: Family Tree ${{ steps.version.outputs.name }} (build ${{ github.run_number }})
+          body: |
+            Automated build of `${{ github.sha }}`.
+
+            **Install:** download `FamilyTree-${{ github.run_number }}-debug.apk` below on your Android phone,
+            open it, and allow "Install unknown apps" for your browser/files app if asked.
+            See [REVIEW.md](https://github.com/${{ github.repository }}/blob/main/REVIEW.md) for what changed.
           files: dist/*.apk
-          generate_release_notes: true
+          make_latest: true
 
   test:
     name: Unit tests
