@@ -1,0 +1,7 @@
+{
+  "name": "Family Tree",
+  "description": "Family tree records with personal details, visual tree view, and privacy-controlled secure export for relatives.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
