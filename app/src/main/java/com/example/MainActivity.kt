@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
 
   private val viewModel: FamilyTreeViewModel by viewModels {
     val database = FamilyTreeDatabase.getInstance(applicationContext)
-    val repository = FamilyTreeRepository(database.familyMemberDao())
+    val repository = FamilyTreeRepository(database)
     FamilyTreeViewModelFactory(repository)
   }
 

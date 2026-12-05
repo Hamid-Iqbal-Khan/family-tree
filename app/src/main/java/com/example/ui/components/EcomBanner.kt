@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -70,6 +73,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.ecom.EcomCatalog
 import com.example.data.ecom.EcomItem
 import com.example.data.ecom.MainBannerSection
@@ -178,7 +182,7 @@ fun EcomBanner(
                         color = Color(0xFFE2A855).copy(alpha = 0.25f)
                     ) {
                         Text(
-                            text = "${EcomCatalog.store.promoDiscount} OFF",
+                            text = EcomCatalog.store.promoDiscount,
                             color = Color(0xFFFFDFA6),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
@@ -199,7 +203,8 @@ fun EcomBanner(
 
                 // Actions: Activity/User Details and Collapse/Expand
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
+                    // Internal analytics panel: developer builds only, never shown to end users.
+                    if (BuildConfig.DEBUG) IconButton(
                         onClick = { showDeveloperActivityDialog = true },
                         modifier = Modifier
                             .size(28.dp)
@@ -399,10 +404,19 @@ fun EcomBanner(
             item = item,
             onDismiss = { selectedItemForDetail = null },
             onOrderNow = {
-                val actionName = if (item.section == MainBannerSection.RECIPES) "Recipe Kit & Spices" else "Book"
+                // Previously this only showed a "Redirecting…" toast and never opened the store.
+                val opened = try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(EcomCatalog.store.websiteUrl))
+                    )
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    false
+                }
                 Toast.makeText(
                     context,
-                    "Redirecting to ${EcomCatalog.store.name} for $actionName: ${item.title} (Code ${EcomCatalog.store.promoCode} applied!)",
+                    if (opened) "Use code ${EcomCatalog.store.promoCode} at checkout for ${item.title}"
+                    else "No browser found. Visit ${EcomCatalog.store.websiteUrl}",
                     Toast.LENGTH_LONG
                 ).show()
                 selectedItemForDetail = null
@@ -516,7 +530,7 @@ private fun EcomItemDetailDialog(
                         shape = RoundedCornerShape(4.dp),
                         color = Color(0xFFE2A855).copy(alpha = 0.2f)
                     ) {
-                        Text("20% OFF with FAMILY20", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC69255), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        Text("${EcomCatalog.store.promoDiscount} with ${EcomCatalog.store.promoCode}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC69255), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                     }
                 }
 

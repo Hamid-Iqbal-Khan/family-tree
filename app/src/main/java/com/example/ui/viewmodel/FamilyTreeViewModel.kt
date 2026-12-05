@@ -11,13 +11,17 @@ import com.example.data.export.FamilyTreeExporter
 import com.example.data.model.ExportPrivacy
 import com.example.data.model.FamilyMember
 import com.example.data.repository.FamilyTreeRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewModel() {
 
@@ -57,6 +61,11 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
 
     val allMembers: StateFlow<List<FamilyMember>> = _rawMembers
 
+    /** Generations actually present in the tree, so filter chips cover Gen IV, V, … too. */
+    val availableGenerations: StateFlow<List<Int>> = _rawMembers
+        .map { members -> members.map { it.generation }.distinct().sorted() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Selected member for Profile Details Dialog
     private val _selectedMember = MutableStateFlow<FamilyMember?>(null)
     val selectedMember: StateFlow<FamilyMember?> = _selectedMember.asStateFlow()
@@ -78,8 +87,19 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
     private val _exportFormat = MutableStateFlow(ExportFormat.FAMILY_DOSSIER)
     val exportFormat: StateFlow<ExportFormat> = _exportFormat.asStateFlow()
 
-    private val _exportResult = MutableStateFlow<ExportResult?>(null)
-    val exportResult: StateFlow<ExportResult?> = _exportResult.asStateFlow()
+    /**
+     * Export preview is derived reactively from the live records + chosen options, so it can never
+     * show stale data (previously it was recomputed by hand right after a DB write, before Room had
+     * emitted the updated rows, so a privacy toggle often wasn't reflected in the preview).
+     */
+    val exportResult: StateFlow<ExportResult?> = combine(
+        _rawMembers, _exportScopeMode, _exportFormat, _isExportDialogOpen
+    ) { members, scope, format, open ->
+        if (!open) null
+        else FamilyTreeExporter.generateExport(members = members, scopeMode = scope, format = format)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Import Dialog state
     private val _isImportDialogOpen = MutableStateFlow(false)
@@ -107,12 +127,6 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
         )
     )
     val userActivity: StateFlow<com.example.data.ecom.UserActivitySnapshot> = _userActivity.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            repository.ensureInitialDataLoaded()
-        }
-    }
 
     fun setBannerSection(section: com.example.data.ecom.MainBannerSection) {
         _userActivity.value = _userActivity.value.copy(
@@ -180,16 +194,16 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
     fun selectMember(member: FamilyMember?) {
         _selectedMember.value = member
         if (member != null) {
-            val (section, bookSubcat) = when {
-                member.generation >= 3 -> Pair(com.example.data.ecom.MainBannerSection.BOOKS, "Kids Books")
-                member.gender.equals("Female", ignoreCase = true) -> Pair(com.example.data.ecom.MainBannerSection.RECIPES, "Biryani")
-                else -> Pair(com.example.data.ecom.MainBannerSection.BOOKS, "Islamic Books")
-            }
-            _userActivity.value = _userActivity.value.copy(
-                profilesViewedCount = _userActivity.value.profilesViewedCount + 1,
+            // Only nudge the book shelf toward kids' titles when browsing a child's profile.
+            // (The previous version switched the store to recipes for every female profile —
+            // a gender stereotype that also overrode the user's own category choice.)
+            val current = _userActivity.value
+            _userActivity.value = current.copy(
+                profilesViewedCount = current.profilesViewedCount + 1,
                 activeProfileName = member.fullName,
-                activeSection = section,
-                selectedBookSubcategory = bookSubcat,
+                selectedBookSubcategory = if (member.generation >= 3 &&
+                    current.activeSection == com.example.data.ecom.MainBannerSection.BOOKS
+                ) "Kids Books" else current.selectedBookSubcategory,
                 lastAction = "Inspected profile: ${member.fullName}"
             )
         }
@@ -204,8 +218,10 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
             dob = "1990-01-01",
             gender = "Male",
             avatarId = "adult_man_1",
-            fatherId = if (parent?.gender == "Male") parent.id else null,
-            motherId = if (parent?.gender == "Female") parent.id else null,
+            fatherId = if (parent?.gender == "Male") parent.id
+                else if (parent?.gender == "Female") parent.spouseId else null,
+            motherId = if (parent?.gender == "Female") parent.id
+                else if (parent?.gender == "Male") parent.spouseId else null,
             generation = nextGen,
             exportPrivacySetting = ExportPrivacy.NECESSARY_ONLY.name
         )
@@ -225,21 +241,18 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
 
     fun saveMember(member: FamilyMember) {
         viewModelScope.launch {
-            if (member.id == 0L) {
-                val newId = repository.insertMember(member)
-                _userMessage.value = "Added ${member.fullName} to family tree"
-                // If profile dialog was open, we can update it
+            try {
+                val isNew = member.id == 0L
+                val id = repository.saveMember(member)
+                _userMessage.value = if (isNew) "Added ${member.fullName} to family tree"
+                else "Updated ${member.fullName}'s profile"
                 if (_selectedMember.value != null) {
-                    _selectedMember.value = member.copy(id = newId)
+                    _selectedMember.value = repository.getMemberById(id)
                 }
-            } else {
-                repository.updateMember(member)
-                _userMessage.value = "Updated ${member.fullName}'s profile"
-                if (_selectedMember.value?.id == member.id) {
-                    _selectedMember.value = member
-                }
+                closeAddEdit()
+            } catch (e: Exception) {
+                _userMessage.value = "Couldn't save: ${e.localizedMessage ?: "unknown error"}"
             }
-            closeAddEdit()
         }
     }
 
@@ -266,15 +279,10 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
                 _selectedMember.value = updated
             }
             _userMessage.value = "${member.fullName}: Export set to ${newPrivacy.label}"
-            // Recompute export if open
-            if (_isExportDialogOpen.value) {
-                computeExport()
-            }
         }
     }
 
     fun openExportDialog() {
-        computeExport()
         _isExportDialogOpen.value = true
     }
 
@@ -284,26 +292,19 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
 
     fun setExportScopeMode(mode: ExportScopeMode) {
         _exportScopeMode.value = mode
-        computeExport()
     }
 
     fun setExportFormat(format: ExportFormat) {
         _exportFormat.value = format
-        computeExport()
-    }
-
-    private fun computeExport() {
-        val members = _rawMembers.value
-        _exportResult.value = FamilyTreeExporter.generateExport(
-            members = members,
-            scopeMode = _exportScopeMode.value,
-            format = _exportFormat.value
-        )
     }
 
     fun shareExport(context: Context) {
-        val result = _exportResult.value ?: return
-        FamilyTreeExporter.shareViaIntent(context, result)
+        val result = exportResult.value ?: return
+        try {
+            FamilyTreeExporter.shareViaIntent(context, result)
+        } catch (e: Exception) {
+            _userMessage.value = "Couldn't open share sheet: ${e.localizedMessage ?: "unknown error"}"
+        }
     }
 
     fun openImportDialog() {
@@ -317,10 +318,12 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
     fun importFamilyJson(jsonContent: String) {
         viewModelScope.launch {
             try {
-                val parsed = FamilyTreeExporter.parseImportJson(jsonContent)
+                val parsed = withContext(Dispatchers.Default) {
+                    FamilyTreeExporter.parseImportJson(jsonContent)
+                }
                 if (parsed.isNotEmpty()) {
-                    repository.insertAll(parsed)
-                    _userMessage.value = "Imported ${parsed.size} family records successfully"
+                    val count = repository.importMembers(parsed)
+                    _userMessage.value = "Imported $count family records successfully"
                     closeImportDialog()
                 } else {
                     _userMessage.value = "No valid records found in import data"
@@ -329,6 +332,11 @@ class FamilyTreeViewModel(private val repository: FamilyTreeRepository) : ViewMo
                 _userMessage.value = "Import failed: ${e.localizedMessage ?: "Invalid format"}"
             }
         }
+    }
+
+    /** Reports a problem that happened outside the ViewModel (e.g. reading a picked file). */
+    fun showMessage(message: String) {
+        _userMessage.value = message
     }
 
     fun resetToSampleData() {

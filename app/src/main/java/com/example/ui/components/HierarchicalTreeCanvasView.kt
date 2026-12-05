@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -116,9 +118,13 @@ fun HierarchicalTreeCanvasView(
                 .verticalScroll(vScroll)
                 .horizontalScroll(hScroll)
         ) {
+            // The scroll container must be sized to the *scaled* tree, otherwise zooming in
+            // clips the far edges (unreachable by scrolling) and zooming out leaves dead space.
             Box(
                 modifier = Modifier
-                    .size(canvasWidthDp.dp, canvasHeightDp.dp)
+                    .size((canvasWidthDp * zoomScale).dp, (canvasHeightDp * zoomScale).dp)
+                    .wrapContentSize(Alignment.TopStart, unbounded = true)
+                    .requiredSize(canvasWidthDp.dp, canvasHeightDp.dp)
                     .graphicsLayer(
                         scaleX = zoomScale,
                         scaleY = zoomScale,
@@ -363,6 +369,7 @@ private fun DrawScope.drawSpouseConnection(
  */
 private fun calculateTreeLayout(members: List<FamilyMember>): Triple<List<NodePosition>, Float, Float> {
     val groupedByGen = members.groupBy { it.generation }.toSortedMap()
+    val minGeneration = groupedByGen.keys.firstOrNull() ?: 1
 
     val cardWidth = 136f
     val cardHeight = 152f
@@ -374,11 +381,15 @@ private fun calculateTreeLayout(members: List<FamilyMember>): Triple<List<NodePo
     val paddingY = 48f
 
     val positions = mutableListOf<NodePosition>()
+    val centerXById = HashMap<Long, Float>()
     var maxRowWidth = 0f
 
-    // We calculate level by level
+    // Lay out generation by generation (top to bottom). Within a row, family units are ordered by
+    // the horizontal position of their parents in the row above (a barycentre heuristic), so
+    // children sit under their own parents and connector lines rarely cross. Previously units were
+    // placed in database order, which scattered siblings and tangled the branches.
     groupedByGen.forEach { (generation, membersInGen) ->
-        val yOffset = paddingY + (generation - 1) * levelHeight
+        val yOffset = paddingY + (generation - minGeneration) * levelHeight
 
         // Group members in this generation into spousal couples or singles
         val handled = mutableSetOf<Long>()
@@ -400,18 +411,38 @@ private fun calculateTreeLayout(members: List<FamilyMember>): Triple<List<NodePo
             }
         }
 
+        fun parentAnchor(m: FamilyMember): Float? {
+            val xs = listOfNotNull(m.fatherId?.let(centerXById::get), m.motherId?.let(centerXById::get))
+            return if (xs.isEmpty()) null else xs.average().toFloat()
+        }
+
+        val orderedUnits = units
+            .mapIndexed { index, unit ->
+                // Within a couple, place the partner whose parents are further left on the left.
+                val sortedUnit = if (unit.size == 2) unit.sortedBy { parentAnchor(it) ?: Float.MAX_VALUE } else unit
+                val anchors = sortedUnit.mapNotNull(::parentAnchor)
+                Triple(sortedUnit, if (anchors.isEmpty()) null else anchors.average().toFloat(), index)
+            }
+            // Units with known parents are ordered by parent position; units without keep their
+            // relative order and go after them (stable sort).
+            .sortedWith(compareBy<Triple<List<FamilyMember>, Float?, Int>>({ it.second == null }, { it.second ?: 0f }, { it.third }))
+            .map { it.first }
+
         // Place units sequentially across the X axis
         var currentX = paddingX
-        units.forEachIndexed { unitIdx, unit ->
+        orderedUnits.forEach { unit ->
             if (unit.size == 2) {
                 // Couple
                 positions.add(NodePosition(unit[0], currentX, yOffset, cardWidth, cardHeight))
+                centerXById[unit[0].id] = currentX + cardWidth / 2f
                 currentX += cardWidth + spouseGap
                 positions.add(NodePosition(unit[1], currentX, yOffset, cardWidth, cardHeight))
+                centerXById[unit[1].id] = currentX + cardWidth / 2f
                 currentX += cardWidth + familyUnitGap
             } else {
                 // Single member
                 positions.add(NodePosition(unit[0], currentX, yOffset, cardWidth, cardHeight))
+                centerXById[unit[0].id] = currentX + cardWidth / 2f
                 currentX += cardWidth + siblingGap
             }
         }
@@ -419,8 +450,8 @@ private fun calculateTreeLayout(members: List<FamilyMember>): Triple<List<NodePo
         maxRowWidth = max(maxRowWidth, currentX + paddingX)
     }
 
-    val totalGenerations = groupedByGen.keys.maxOrNull() ?: 1
-    val totalHeight = paddingY * 2 + totalGenerations * levelHeight
+    val levels = (groupedByGen.keys.lastOrNull() ?: minGeneration) - minGeneration + 1
+    val totalHeight = paddingY * 2 + levels * levelHeight
 
     return Triple(positions, maxRowWidth.coerceAtLeast(700f), totalHeight.coerceAtLeast(600f))
 }

@@ -1,11 +1,15 @@
 package com.example.data.export
 
+import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.FileProvider
 import com.example.data.model.ExportPrivacy
 import com.example.data.model.FamilyMember
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -230,33 +234,65 @@ object FamilyTreeExporter {
         return root.toString(2)
     }
 
+    /**
+     * Shares the export as a real file attachment (via FileProvider) so large trees don't hit the
+     * ~1 MB Binder limit that crashes `EXTRA_TEXT` shares, and so recipients get a proper .json/.txt
+     * file they can import. Small exports also include the text inline for chat apps.
+     */
     fun shareViaIntent(context: Context, exportResult: ExportResult) {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        // Keep only the latest export on disk; these files can contain personal data.
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, exportResult.title)
+        file.writeText(exportResult.content, Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = if (exportResult.format == ExportFormat.JSON_PACKAGE) "application/json" else "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Family Tree Records (${exportResult.title})")
-            putExtra(Intent.EXTRA_TEXT, exportResult.content)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            if (exportResult.content.length <= INLINE_TEXT_LIMIT) {
+                putExtra(Intent.EXTRA_TEXT, exportResult.content)
+            }
+            clipData = ClipData.newRawUri(exportResult.title, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(intent, "Share Family Tree with Relatives")
-        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
     }
 
+    private const val INLINE_TEXT_LIMIT = 50_000
+
+    /** Upper bound to keep a malformed or hostile paste from flooding the database. */
+    const val MAX_IMPORT_RECORDS = 5000
+
+    /**
+     * Parses a JSON package produced by [generateExport].
+     * Returned records keep the *sender's* ids in `id`/`fatherId`/`motherId`/`spouseId`;
+     * the repository remaps them to fresh local ids on insert.
+     */
     fun parseImportJson(jsonString: String): List<FamilyMember> {
-        val root = JSONObject(jsonString)
-        val array = root.optJSONArray("members") ?: return emptyList()
+        val root = JSONObject(jsonString.trim())
+        val array = root.optJSONArray("members")
+            ?: throw IllegalArgumentException("Not a Family Tree package (missing \"members\")")
+        require(array.length() <= MAX_IMPORT_RECORDS) {
+            "Package has ${array.length()} records; the limit is $MAX_IMPORT_RECORDS"
+        }
         val list = mutableListOf<FamilyMember>()
 
         for (i in 0 until array.length()) {
-            val obj = array.getJSONObject(i)
-            val fullName = obj.optString("fullName", "Unknown")
-            val dob = obj.optString("dob", obj.optString("birthYear", "1980-01-01"))
+            val obj = array.optJSONObject(i) ?: continue
+            val fullName = obj.optString("fullName", "").trim()
+            if (fullName.isEmpty()) continue
+            val sourceId = obj.optLong("id", 0L)
+            val dob = obj.optString("dob", "").ifBlank { obj.optString("birthYear", "") }
             val gender = obj.optString("gender", "Male")
             val avatarId = obj.optString("avatarId", "adult_man")
             val generation = obj.optInt("generation", 2)
-            val fatherId = if (obj.has("fatherId")) obj.optLong("fatherId") else null
-            val motherId = if (obj.has("motherId")) obj.optLong("motherId") else null
-            val spouseId = if (obj.has("spouseId")) obj.optLong("spouseId") else null
+            val fatherId = obj.optLongOrNull("fatherId")
+            val motherId = obj.optLongOrNull("motherId")
+            val spouseId = obj.optLongOrNull("spouseId")
             val placeOfBirth = obj.optString("placeOfBirth", "")
             val contactPhone = obj.optString("contactPhone", "")
             val contactEmail = obj.optString("contactEmail", "")
@@ -265,12 +301,14 @@ object FamilyTreeExporter {
             val bloodGroup = obj.optString("bloodGroup", "")
             val lifeNotes = obj.optString("lifeNotes", "")
             val isDeceased = obj.optBoolean("isDeceased", false)
-            val dateOfDeath = if (obj.has("dateOfDeath")) obj.optString("dateOfDeath") else null
-            val privacySetting = obj.optString("exportPrivacyApplied", ExportPrivacy.NECESSARY_ONLY.name)
+            val dateOfDeath = obj.optString("dateOfDeath", "").ifBlank { null }
+            val privacySetting = ExportPrivacy.fromString(
+                obj.optString("exportPrivacyApplied", ExportPrivacy.NECESSARY_ONLY.name)
+            ).name
 
             list.add(
                 FamilyMember(
-                    id = 0, // Auto-generate on import
+                    id = sourceId, // Sender's id; remapped by FamilyTreeRepository.importMembers
                     fullName = fullName,
                     dob = dob,
                     gender = gender,
@@ -278,7 +316,7 @@ object FamilyTreeExporter {
                     fatherId = fatherId,
                     motherId = motherId,
                     spouseId = spouseId,
-                    generation = generation,
+                    generation = generation.coerceIn(1, 20),
                     placeOfBirth = placeOfBirth,
                     contactPhone = contactPhone,
                     contactEmail = contactEmail,
@@ -295,3 +333,6 @@ object FamilyTreeExporter {
         return list
     }
 }
+
+private fun JSONObject.optLongOrNull(key: String): Long? =
+    if (has(key) && !isNull(key)) optLong(key).takeIf { it != 0L } else null

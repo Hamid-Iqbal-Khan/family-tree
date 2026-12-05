@@ -38,6 +38,23 @@ interface FamilyMemberDao {
     @Query("UPDATE family_members SET exportPrivacySetting = :privacy WHERE id = :id")
     suspend fun updatePrivacySetting(id: Long, privacy: String)
 
+    /** Removes every reference to [id] so no record is left pointing at a deleted relative. */
+    @Query("UPDATE family_members SET fatherId = NULL WHERE fatherId = :id")
+    suspend fun clearFatherReferences(id: Long)
+
+    @Query("UPDATE family_members SET motherId = NULL WHERE motherId = :id")
+    suspend fun clearMotherReferences(id: Long)
+
+    @Query("UPDATE family_members SET spouseId = NULL WHERE spouseId = :id")
+    suspend fun clearSpouseReferences(id: Long)
+
+    /** Clears the back-link of anyone (other than [exceptId]) who still lists [spouseOf] as spouse. */
+    @Query("UPDATE family_members SET spouseId = NULL WHERE spouseId = :spouseOf AND id != :exceptId")
+    suspend fun clearOtherSpouseLinks(spouseOf: Long, exceptId: Long)
+
+    @Query("UPDATE family_members SET spouseId = :spouseId WHERE id = :id")
+    suspend fun setSpouse(id: Long, spouseId: Long?)
+
     @Query("DELETE FROM family_members")
     suspend fun clearAll()
 }

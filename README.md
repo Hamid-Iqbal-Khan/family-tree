@@ -1,22 +1,63 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Family Tree
 
-# Run and deploy your AI Studio app
+An offline-first Android app (Kotlin, Jetpack Compose, Room) for recording a family tree with
+personal details, a visual tree canvas, and privacy-controlled export/import for sharing with relatives.
 
-This contains everything you need to run your app locally.
+[![Android CI](https://github.com/Hamid-Iqbal-Khan/family-tree/actions/workflows/android.yml/badge.svg)](https://github.com/Hamid-Iqbal-Khan/family-tree/actions/workflows/android.yml)
 
-View your app in AI Studio: https://ai.studio/apps/7d0c2c2b-141f-4f0b-9dd0-e842646ae1ad
+## Features
 
-## Run Locally
+- Hierarchical tree canvas with parent/child branches and spouse bonds, zoom and 2-D scroll
+- Generation "tier" view with filters and search (name, DOB, place, occupation)
+- Per-profile export privacy: **All Details** or **Necessary Only** (redacts contact, address, medical, notes)
+- Export as a readable dossier (.txt) or a JSON package, shared as a file attachment
+- Import a relative's JSON package (pick the file or paste it); relationships are re-linked correctly
+- All data stays on the device (no network permission, no analytics SDKs)
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Download the APK
 
+Every push to `main` runs **Actions → Android CI**, which builds `FamilyTree-<run>-debug.apk`
+and uploads it as the `FamilyTree-apk` artifact on the run page.
+Pushing a tag such as `v1.1.0` also attaches the APK to a GitHub Release.
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+> Debug builds are signed with `app/debug.keystore`, a deliberately public debug-only key committed to
+> the repo so every CI build installs as an update over the last one. The debug app id ends in
+> `.debug`, so it installs alongside (not over) any store/AI Studio build. Never use this key for
+> Play Store releases; configure release signing below for that.
+
+## Build locally
+
+Requirements: Android Studio (Ladybug or newer) or JDK 21 + Android SDK 36.
+
+```bash
+./gradlew assembleDebug          # app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest      # unit + Robolectric tests
+```
+
+## Release signing (optional)
+
+Add these repository secrets (Settings → Secrets and variables → Actions) and CI will also produce a
+signed, minified release APK:
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | `base64 -w0 upload.jks` |
+| `STORE_PASSWORD` | keystore password |
+| `KEY_PASSWORD` | key password |
+| `KEY_ALIAS` | key alias (defaults to `upload`) |
+
+Never commit keystores; `*.jks` / `*.keystore` are git-ignored.
+
+## Project layout
+
+```
+app/src/main/java/com/example/
+  data/model        FamilyMember entity, export privacy, date helpers
+  data/db           Room database + DAO (schema exported to app/schemas)
+  data/repository   Transactional save / delete / import with relationship integrity
+  data/export       Dossier + JSON export, JSON import parser, FileProvider share
+  data/ecom         Store banner catalogue
+  ui/               Compose screens, dialogs, tree canvas, ViewModel
+```
+
+See [REVIEW.md](REVIEW.md) for the technical review and the changes made in v1.1.0.

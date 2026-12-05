@@ -46,6 +46,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -118,6 +120,8 @@ fun FamilyTreeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
+    var confirmRestoreSample by remember { mutableStateOf(false) }
+    val availableGenerations by viewModel.availableGenerations.collectAsStateWithLifecycle()
 
     LaunchedEffect(userMessage) {
         userMessage?.let { msg ->
@@ -218,7 +222,7 @@ fun FamilyTreeScreen(
                                 leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
-                                    viewModel.resetToSampleData()
+                                    confirmRestoreSample = true
                                 }
                             )
                         }
@@ -324,24 +328,14 @@ fun FamilyTreeScreen(
                         ),
                         modifier = Modifier.testTag("filter_gen_all")
                     )
-                    FilterChip(
-                        selected = selectedGen == 1,
-                        onClick = { viewModel.onSelectGeneration(if (selectedGen == 1) null else 1) },
-                        label = { Text("Gen I • Grandparents") },
-                        modifier = Modifier.testTag("filter_gen_1")
-                    )
-                    FilterChip(
-                        selected = selectedGen == 2,
-                        onClick = { viewModel.onSelectGeneration(if (selectedGen == 2) null else 2) },
-                        label = { Text("Gen II • Parents") },
-                        modifier = Modifier.testTag("filter_gen_2")
-                    )
-                    FilterChip(
-                        selected = selectedGen == 3,
-                        onClick = { viewModel.onSelectGeneration(if (selectedGen == 3) null else 3) },
-                        label = { Text("Gen III • Children") },
-                        modifier = Modifier.testTag("filter_gen_3")
-                    )
+                    availableGenerations.forEach { gen ->
+                        FilterChip(
+                            selected = selectedGen == gen,
+                            onClick = { viewModel.onSelectGeneration(if (selectedGen == gen) null else gen) },
+                            label = { Text(generationChipLabel(gen)) },
+                            modifier = Modifier.testTag("filter_gen_$gen")
+                        )
+                    }
                 }
             }
 
@@ -363,7 +357,11 @@ fun FamilyTreeScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (searchQuery.isNotEmpty()) "No relatives matched '$searchQuery'" else "Your family tree is empty",
+                            text = when {
+                                allMembers.isEmpty() -> "Your family tree is empty"
+                                searchQuery.isNotEmpty() -> "No relatives matched '$searchQuery'"
+                                else -> "No relatives in this generation"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -464,9 +462,45 @@ fun FamilyTreeScreen(
     if (isImportOpen) {
         ImportFamilyDialog(
             onDismiss = { viewModel.closeImportDialog() },
-            onImport = { json -> viewModel.importFamilyJson(json) }
+            onImport = { json -> viewModel.importFamilyJson(json) },
+            onError = { msg -> viewModel.showMessage(msg) }
         )
     }
+
+    // DESTRUCTIVE ACTION CONFIRMATION: restoring the sample wipes every record.
+    if (confirmRestoreSample) {
+        AlertDialog(
+            onDismissRequest = { confirmRestoreSample = false },
+            icon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+            title = { Text("Replace your family tree?") },
+            text = {
+                Text(
+                    "This permanently deletes all ${allMembers.size} relatives you have recorded and " +
+                        "loads the sample family instead. Export a JSON backup first if you want to keep them."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRestoreSample = false
+                        viewModel.resetToSampleData()
+                    },
+                    modifier = Modifier.testTag("confirm_restore_sample")
+                ) { Text("Delete & restore sample", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestoreSample = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+private fun generationChipLabel(gen: Int): String = when (gen) {
+    1 -> "Gen I • Grandparents"
+    2 -> "Gen II • Parents"
+    3 -> "Gen III • Children"
+    4 -> "Gen IV • Grandchildren"
+    else -> "Gen $gen"
 }
 
 /**

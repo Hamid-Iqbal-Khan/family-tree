@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.DateUtils
 import com.example.data.model.ExportPrivacy
 import com.example.data.model.FamilyMember
 
@@ -103,8 +104,30 @@ fun AddEditMemberDialog(
     var genderExpanded by remember { mutableStateOf(false) }
     var genExpanded by remember { mutableStateOf(false) }
 
-    val potentialParents = allMembers.filter { it.id != member?.id }
+    // A person can't be their own ancestor: exclude self and every descendant from the
+    // parent pickers so the tree can never contain a cycle.
+    val descendants = remember(allMembers, member?.id) { descendantIdsOf(member?.id, allMembers) }
+    val potentialParents = allMembers.filter { it.id != member?.id && it.id !in descendants }
     val potentialSpouses = allMembers.filter { it.id != member?.id }
+
+    // Field validation (only shown once the user has tried to save, or the field is non-blank)
+    var attemptedSave by remember { mutableStateOf(false) }
+    val dobError: String? = when {
+        dob.isBlank() -> if (attemptedSave) "Date of birth is required" else null
+        !DateUtils.isValidDateOrYear(dob) -> "Use YYYY-MM-DD (e.g. 1985-04-23) or just a year"
+        DateUtils.parse(dob)?.let { DateUtils.compare(it, DateUtils.today()) > 0 } == true ->
+            "Date of birth can't be in the future"
+        else -> null
+    }
+    val dodError: String? = when {
+        !isDeceased || dateOfDeath.isBlank() -> null
+        !DateUtils.isValidDateOrYear(dateOfDeath) -> "Use YYYY-MM-DD or just a year"
+        (dateOfDeath.trim().take(4).toIntOrNull() ?: 0) < (dob.trim().take(4).toIntOrNull() ?: 0) ->
+            "Date of passing is before date of birth"
+        else -> null
+    }
+    val emailError: String? =
+        if (contactEmail.isNotBlank() && !EMAIL_REGEX.matches(contactEmail.trim())) "Enter a valid email address" else null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -288,6 +311,9 @@ fun AddEditMemberDialog(
                     value = dob,
                     onValueChange = { dob = it },
                     label = { Text("Date of Birth (YYYY-MM-DD)") },
+                    isError = dobError != null,
+                    supportingText = if (dobError != null) { { Text(dobError) } } else null,
+                    singleLine = true,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("input_dob")
@@ -517,6 +543,9 @@ fun AddEditMemberDialog(
                 value = contactEmail,
                 onValueChange = { contactEmail = it },
                 label = { Text("Email Address") },
+                isError = emailError != null,
+                supportingText = if (emailError != null) { { Text(emailError) } } else null,
+                singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_email")
@@ -589,6 +618,9 @@ fun AddEditMemberDialog(
                     value = dateOfDeath,
                     onValueChange = { dateOfDeath = it },
                     label = { Text("Date of Passing (YYYY-MM-DD or Year)") },
+                    isError = dodError != null,
+                    supportingText = if (dodError != null) { { Text(dodError) } } else null,
+                    singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_dod")
@@ -600,8 +632,12 @@ fun AddEditMemberDialog(
             // Save Button
             Button(
                 onClick = {
+                    attemptedSave = true
                     if (fullName.isBlank()) {
                         nameError = true
+                        return@Button
+                    }
+                    if (dob.isBlank() || dobError != null || dodError != null || emailError != null) {
                         return@Button
                     }
                     val updated = FamilyMember(
@@ -637,4 +673,23 @@ fun AddEditMemberDialog(
             }
         }
     }
+}
+
+private val EMAIL_REGEX = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
+
+/** All ids that descend from [rootId] (children, grandchildren, …). Cycle-safe. */
+internal fun descendantIdsOf(rootId: Long?, members: List<FamilyMember>): Set<Long> {
+    if (rootId == null || rootId == 0L) return emptySet()
+    val childrenOf = HashMap<Long, MutableList<Long>>()
+    members.forEach { m ->
+        m.fatherId?.let { childrenOf.getOrPut(it) { mutableListOf() }.add(m.id) }
+        m.motherId?.let { childrenOf.getOrPut(it) { mutableListOf() }.add(m.id) }
+    }
+    val result = HashSet<Long>()
+    val stack = ArrayDeque(childrenOf[rootId].orEmpty())
+    while (stack.isNotEmpty()) {
+        val id = stack.removeLast()
+        if (id != rootId && result.add(id)) stack.addAll(childrenOf[id].orEmpty())
+    }
+    return result
 }

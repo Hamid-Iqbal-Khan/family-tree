@@ -9,9 +9,10 @@ import com.example.data.model.ExportPrivacy
 import com.example.data.model.FamilyMember
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-@Database(entities = [FamilyMember::class], version = 1, exportSchema = false)
+@Database(entities = [FamilyMember::class], version = 1, exportSchema = true)
 abstract class FamilyTreeDatabase : RoomDatabase() {
     abstract fun familyMemberDao(): FamilyMemberDao
 
@@ -21,6 +22,7 @@ abstract class FamilyTreeDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): FamilyTreeDatabase {
             return INSTANCE ?: synchronized(this) {
+                INSTANCE?.let { return it }
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     FamilyTreeDatabase::class.java,
@@ -29,13 +31,18 @@ abstract class FamilyTreeDatabase : RoomDatabase() {
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
-                        // Pre-populate with initial realistic 3-generation family tree
-                        CoroutineScope(Dispatchers.IO).launch {
-                            INSTANCE?.familyMemberDao()?.insertAll(getInitialSeedData())
+                        // Seed the sample tree exactly once: when the database file is first created.
+                        // (Previously the ViewModel also re-seeded whenever the table was empty, which
+                        // resurrected the sample family after a user deliberately removed everyone.)
+                        val appContext = context.applicationContext
+                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                            getInstance(appContext).familyMemberDao().insertAll(getInitialSeedData())
                         }
                     }
                 })
-                .fallbackToDestructiveMigration()
+                // Never silently wipe a user's family records on app upgrade. Schema changes must
+                // ship a Migration (schemas are exported to app/schemas for this purpose).
+                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
                 INSTANCE = instance
                 instance
