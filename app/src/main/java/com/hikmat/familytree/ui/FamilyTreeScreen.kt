@@ -310,8 +310,8 @@ fun FamilyTreeScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Search and Generation Filters
-            Column(
+            // Search and Generation Filters (hidden until there is someone to search)
+            if (allMembers.isNotEmpty()) Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
@@ -320,7 +320,7 @@ fun FamilyTreeScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { viewModel.onSearchQueryChange(it) },
-                    placeholder = { Text("Search relative by name, DOB, or place...") },
+                    placeholder = { Text("Search name, place or year", maxLines = 1) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {

@@ -138,26 +138,26 @@ fun ExportShareDialog(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF2C5282), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "${exportResult.necessaryOnlyCount}",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 18.sp,
-                                        color = Color(0xFF2C5282)
+                                        color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                                 Text("Necessary Only", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Public, contentDescription = null, tint = Color(0xFF1B4D3E), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Public, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "${exportResult.fullDetailsCount}",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 18.sp,
-                                        color = Color(0xFF1B4D3E)
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                                 Text("All Details", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

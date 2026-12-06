@@ -7,12 +7,18 @@ personal details, a visual tree canvas, and privacy-controlled export/import for
 
 ## Features
 
-- Hierarchical tree canvas with parent/child branches and spouse bonds, zoom and 2-D scroll
-- Generation "tier" view with filters and search (name, DOB, place, occupation)
-- Per-profile export privacy: **All Details** or **Necessary Only** (redacts contact, address, medical, notes)
-- Export as a readable dossier (.txt) or a JSON package, shared as a file attachment
-- Import a relative's JSON package (pick the file or paste it); relationships are re-linked correctly
-- All data stays on the device (no network permission, no analytics SDKs)
+- Guided start ("Add yourself") or an optional demo family you can remove in one tap
+- Tree canvas with parent/child branches and spouse bonds, zoom, scroll and TalkBack labels
+- Generations worked out automatically from parent links
+- **How are we related?** finder with English and Urdu terms (Dada, Phuphi, Mamuzad bhai, Bahu…)
+- Upcoming birthdays and death anniversaries for the next 30 days; Hijri (Umm al-Qura) dates on profiles
+- Real profile photos (Photo Picker, stored privately and downscaled)
+- Per-profile export privacy: **All Details** or **Necessary Only**
+- Export as a printable PDF (tree + details), a readable text dossier, or a JSON package
+- Import merges by permanent ID: importing the same relative's file twice updates, never duplicates
+- Open a `.json` export straight from WhatsApp, Gmail or Files
+- Undo after deleting someone; optional fingerprint/PIN app lock
+- Offline: no network permission, no analytics SDKs; Android backup covers records and photos
 
 ## Download the APK
 
@@ -33,6 +39,8 @@ Requirements: Android Studio (Ladybug or newer) or JDK 21 + Android SDK 36.
 ```bash
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/
 ./gradlew testDebugUnitTest      # unit + Robolectric tests
+./gradlew recordRoborazziDebug   # also renders screenshots to app/screenshots/
+./gradlew connectedDebugAndroidTest  # on a device/emulator
 ```
 
 ## Release signing (optional)
@@ -61,4 +69,5 @@ app/src/main/java/com/hikmat/familytree/
   ui/               Compose screens, dialogs, tree canvas, ViewModel
 ```
 
-See [REVIEW.md](REVIEW.md) for the technical review and the changes made in v1.1.0.
+See [REVIEW.md](REVIEW.md) for the technical review and the changes made in v1.1.0 and v1.2.0.
+CI screenshots of the main screens (light and dark) are published to the `ci-screenshots` branch.

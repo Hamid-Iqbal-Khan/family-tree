@@ -294,7 +294,7 @@ fun AddEditMemberDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF2C5282), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Necessary Details Only (Privacy Protected)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
@@ -325,7 +325,7 @@ fun AddEditMemberDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Public, contentDescription = null, tint = Color(0xFF1B4D3E), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Public, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Show All Details", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }

@@ -210,7 +210,7 @@ fun ProfileDetailsDialog(
                             Icon(
                                 imageVector = if (isNecessaryOnly) Icons.Default.Lock else Icons.Default.Public,
                                 contentDescription = null,
-                                tint = if (isNecessaryOnly) Color(0xFF2C5282) else Color(0xFF1B4D3E),
+                                tint = if (isNecessaryOnly) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))

@@ -1,4 +1,4 @@
-# Technical Review — Family Tree (Android) · v1.0 → v1.1.0
+# Technical Review — Family Tree (Android)
 
 **Scope:** full source review of the AI Studio export (Kotlin 2.2, Compose BOM 2024.09, Room 2.7,
 AGP 9.1, minSdk 24 / targetSdk 36): architecture, data integrity, privacy, UX, build and release.
@@ -114,3 +114,49 @@ is the user's hand-entered records, those had to be fixed before anything else.
 - **Dependency injection** (Hilt) once the graph grows beyond one repository.
 - **Relationships**: a single `spouseId` can't model remarriage history or step/adoptive parents.
 - **Instrumented UI tests** for add/edit/import flows on an emulator in CI.
+
+---
+
+# v1.2.0 — second review: product and engineering
+
+App ID is now **`com.hikmat.familytree`** (Kotlin package renamed to match). It is permanent once
+published on the Play Store.
+
+## Done
+
+| # | Issue | Change |
+| --- | --- | --- |
+| 1 | Importing the same file twice duplicated everyone | Each person has a permanent `uuid` (DB v1→v2 migration, tested). Import updates existing people, never erases local details with redacted blanks, matches old v1.0 files by name + DOB |
+| 2 | Generation was typed by hand and could contradict the tree | Derived from parent links (spouses without parents follow their partner); only top-of-tree people pick it. Cycle-safe |
+| 3 | Rotating mid-form lost everything; open profile lost on process death | Form uses `rememberSaveable`; profile/search/filter kept in `SavedStateHandle` |
+| 4 | Auto-generated app ID | `com.hikmat.familytree` |
+| 5 | No undo after delete | Snackbar **Undo** restores the person and every link to them |
+| 6 | First launch showed a fake family to delete | Onboarding: Add yourself / Import a relative's file / Explore demo (removable) |
+| 7 | No relationship finder | "How are we related?" with English + Urdu terms (Dada/Nana, Chacha/Taya by age, Phuphi, Mamu, Khala, cousins by side, Sasur, Bahu, Damad, Devar/Jeth, Bhabhi…) |
+| 8 | No reminders | Upcoming birthdays and death anniversaries card; Hijri dates on profiles |
+| 9 | Preset avatars only | Photo Picker, EXIF-rotated, downscaled, private storage, orphan cleanup, backed up |
+| 10 | Export wasn't printable | Printable PDF: landscape tree page + privacy-filtered detail pages (default format) |
+| 11 | Clunky sharing | Opens `.json` files from WhatsApp/Gmail/Files; import shows "Ready to import N people" before merging |
+| 13 | Shopping banner always on screen | Slim, dismissible strip; full catalogue in a sheet on tap; hidden on an empty tree |
+| 15 | Hard-coded colours in dark mode | Privacy colours use theme roles; light/dark screenshots checked in CI |
+| 16 | Accessibility | Each tree card is one TalkBack stop: "Maya Pendelton, born 2002, daughter of Robert and Clara" |
+| 17 (part) | One ViewModel ran tree + store | Store state moved to `StoreViewModel` |
+| 19 | O(n²) connector lookups | Indexed by id; layout shared with the PDF renderer |
+| 20 (part) | Sensitive data unprotected | Optional fingerprint/PIN app lock (re-locks after 1 min in background) |
+| 21 | Thin tests | 30+ unit/Robolectric tests (merge, undo, migration, relationships, dates), screenshot tests, and emulator tests in CI (app launch, PDF rendering, Hijri) |
+
+Also fixed: editing a profile used to replace its identity (now `copy()` keeps the uuid); redacted
+exports wrote "N/A" as a birth year; the privacy text promised photos were exported (they never are);
+explicit backup rules (records, photos, settings; never exports).
+
+## Deliberately not done yet (and why)
+
+- **Urdu translation of the whole UI (14)**: ~250 strings to move into `strings.xml` plus a reviewed
+  Urdu translation. A half-translated app is worse than an English one, so it should be done in one
+  pass with a native-speaker review.
+- **Multiple marriages, step/adoptive parents (12)**: needs a new `marriages` table and typed
+  parent links: a data-model change best designed with you before users have large trees.
+- **Database encryption (20)**: SQLCipher plus migrating existing plain databases; the app lock
+  covers casual access for now.
+- **Navigation Compose rewrite and typed enums (17, 18)**: internal refactors with no visible
+  benefit today; worth doing alongside the next big feature.
