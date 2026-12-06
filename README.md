@@ -52,7 +52,7 @@ Never commit keystores; `*.jks` / `*.keystore` are git-ignored.
 ## Project layout
 
 ```
-app/src/main/java/com/example/
+app/src/main/java/com/hikmat/familytree/
   data/model        FamilyMember entity, export privacy, date helpers
   data/db           Room database + DAO (schema exported to app/schemas)
   data/repository   Transactional save / delete / import with relationship integrity

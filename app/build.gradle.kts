@@ -16,15 +16,15 @@ val hasReleaseSigning =
     System.getenv("KEY_PASSWORD") != null
 
 android {
-  namespace = "com.example"
+  namespace = "com.hikmat.familytree"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.familytree.krzqyp"
+    applicationId = "com.hikmat.familytree"
     minSdk = 24
     targetSdk = 36
     versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 2)
-    versionName = "1.1.0"
+    versionName = "1.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -96,6 +96,8 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.room.ktx)
+  implementation(libs.androidx.exifinterface)
+  implementation(libs.androidx.biometric)
   implementation(libs.androidx.room.runtime)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
