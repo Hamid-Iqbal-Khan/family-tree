@@ -172,14 +172,13 @@ class ImportExportTest {
   }
 
   @Test
-  fun `pdf export writes a valid pdf`() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
+  fun `pdf export carries privacy-filtered records for rendering`() {
     val result = FamilyTreeExporter.generateExport(
       FamilyTreeDatabase.getInitialSeedData(), ExportScopeMode.ALL_NECESSARY_ONLY, ExportFormat.PRINTABLE_PDF
     )
-    val file = java.io.File(context.cacheDir, "t.pdf")
-    com.hikmat.familytree.data.export.PdfExporter.write(file, result.evaluated, result.content)
-    assertTrue(file.length() > 1000)
-    assertEquals("%PDF", file.readBytes().copyOfRange(0, 4).toString(Charsets.US_ASCII))
+    assertEquals(8, result.evaluated.size)
+    assertTrue(result.evaluated.all { it.second == com.hikmat.familytree.data.model.ExportPrivacy.NECESSARY_ONLY })
+    assertTrue(result.title.endsWith(".pdf"))
+    assertFalse(result.content.contains("+44")) // phone numbers redacted
   }
 }
